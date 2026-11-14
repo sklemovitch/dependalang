@@ -1,0 +1,25 @@
+cabal-version:      3.0
+name:               dependalang
+version:            0.1.0.0
+synopsis:           A simple dependently typed programming language
+license:            GPL-3.0-or-later
+license-file:       LICENSE
+author:             Shane Klemovitch
+maintainer:         sklemovitch@protonmail.com
+-- copyright:
+category:           Language
+build-type:         Simple
+extra-doc-files:    CHANGELOG.md
+-- extra-source-files:
+
+common warnings
+    ghc-options: -Wall
+
+executable dependalang
+    import:           warnings
+    main-is:          Main.hs
+    -- other-modules:
+    -- other-extensions:
+    build-depends:    base ^>=4.19.2.0
+    hs-source-dirs:   app
+    default-language: Haskell2010
