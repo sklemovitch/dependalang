@@ -89,6 +89,15 @@ applRule (tele1, m `HasType` Pi x a1 b)
   | otherwise = Nothing
 applRule _ _ = Nothing
 
+abstRule :: Judgement -> Judgement -> Maybe Judgement
+abstRule ((Var var1 `HasType` a1 : ctxt1, env1), expr `HasType` b1) (tele, Pi var2 a2 b2 `HasType` Srt _)
+  | var1 == var2 &&
+    a1 == a2 &&
+    b1 == b2 &&
+    tele == (ctxt1, env1) = Just (tele, Abst var1 a1 expr `HasType` Pi var1 a1 b1)
+  | otherwise = Nothing
+abstRule _ _ = Nothing
+
 convRule :: Judgement -> Judgement -> Maybe Judgement
 convRule (tele1, a `HasType` b1) (tele2, b2 `HasType` Srt _)
   | b1 == b2 &&
