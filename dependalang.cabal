@@ -18,9 +18,11 @@ common warnings
 executable dependalang
     import:           warnings
     main-is:          Main.hs
-    -- other-modules:
+    other-modules:    Parser
+                      Semantics
     -- other-extensions:
-    build-depends:    base ^>=4.19.2.0
-                      megaparsec ==9.8.3
+    build-depends:    base ^>=4.19.2.0,
+                      megaparsec ==9.8.3,
+                      text ==2.1.1
     hs-source-dirs:   app
     default-language: Haskell2010
