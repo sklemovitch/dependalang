@@ -41,11 +41,17 @@ isKeyword = flip elem ["define", "assume", "lambda", "forall", "Type", "Kind", "
 isTypeConstructor :: Text -> Bool
 isTypeConstructor = flip elem ["lambda", "forall"]
 
+isSort :: Text -> Bool
+isSort = flip elem ["Type", "Kind"]
+
 pSymbol :: Parser Text
-pSymbol = try (takeWhile1P Nothing (\x -> all ($ x) [isAlpha, isAscii])) <* space <?> "symbol"
+pSymbol = try (chunk "_" <|> 
+  (takeWhile1P Nothing 
+    (\x -> all ($ x) [isAlpha, isAscii])))
+  <* space <?> "symbol"
 
 satisfyWith :: String -> (a -> Bool) -> Parser a -> Parser a
-satisfyWith expected predicate p = p >>= \x -> x <$ guard (predicate x) <?> expected
+satisfyWith expected predicate p = try $ p >>= \x -> x <$ guard (predicate x) <?> expected
 
 -- TODO: Currently with these satisfyWith parsers,
 -- when trying to compose them with Alternative it has to reparse the symbol
@@ -57,7 +63,11 @@ pKeyword :: Parser Text
 pKeyword = satisfyWith "keyword" isKeyword pSymbol
 
 pIdentifier :: Parser Text
-pIdentifier = satisfyWith "identifier" (not . isKeyword) pSymbol
+pIdentifier = satisfyWith "identifier" 
+  (liftA2 (||) (not . isKeyword) ((==) "_")) pSymbol
+
+pNonemptyIdentifier :: Parser Text
+pNonemptyIdentifier = satisfyWith "identifier" (not . isKeyword) pSymbol
 
 pTypeConstructor :: Parser Text
 pTypeConstructor = satisfyWith "type constructor" isTypeConstructor pSymbol
@@ -66,10 +76,10 @@ betweenSpace :: Parser a -> Parser a
 betweenSpace = between space space
 
 pFromBracket :: Char -> Parser Text
-pFromBracket bracket = singleton <$> single (fromJust $ openToClosedBracket bracket) <* space
+pFromBracket bracket = (singleton <$> single (fromJust $ openToClosedBracket bracket)) <* space
 
 pSyntaxFeature :: Parser SyntaxFeature
-pSyntaxFeature = try choice [
+pSyntaxFeature = try $ choice [
   SyntaxAssume <$ chunk "assume",
   SyntaxDefine <$ chunk "define"] <* space
 
@@ -85,25 +95,41 @@ pLambda = uncurry3 Abst <$> pBinder
 pForall :: Parser Expression
 pForall = uncurry3 Forall <$> pBinder
 
-pAppl :: Parser Expression
-pAppl = foldl1 Appl <$> some pExpr
+pExprList :: Parser [Expression]
+pExprList = many pExpr
+
+applExprs :: Expression -> [Expression] -> Expression
+applExprs = foldl Appl
+
+asSort :: Text -> Maybe Expression
+asSort "Type" = Just $ Srt Star
+asSort "Kind" = Just $ Srt Square
+asSort _      = Nothing
+
+pSort :: Parser Expression
+pSort = choice [
+    Srt Star <$ chunk "Type",
+    Srt Square <$ chunk "Kind"
+  ] <* space
 
 pExpr :: Parser Expression
-pExpr = (Var <$> pIdentifier) <|> do
+pExpr = (Var <$> pNonemptyIdentifier) <|>
+        pSort <|> do
   bracket <- pOpenBracket
   sym <- pSymbol
   expr <- if  | sym == "lambda" -> pLambda
               | sym == "forall" -> pForall
+              | isSort sym      -> pure $ fromJust $ asSort sym
               | isKeyword sym   -> fail "unexpected keyword: expected lambda, forall or identifier"
-              | otherwise       -> pAppl
+              | otherwise       -> applExprs (Var sym) <$> pExprList
   _ <- pFromBracket bracket
   return expr
 
 pDefine :: Parser Directive
-pDefine = Define <$> pSymbol <*> pExpr <*> pExpr
+pDefine = Define <$> pIdentifier <*> pExpr <*> pExpr
 
 pAssume :: Parser Directive
-pAssume = Assume <$> pSymbol <*> pExpr
+pAssume = Assume <$> pIdentifier <*> pExpr
 
 pDirective :: Parser Directive
 pDirective = do
@@ -120,3 +146,4 @@ pProgram = many (betweenSpace pDirective)
 
 asExpr :: LangList -> Expression
 asExpr _ = Srt Star
+

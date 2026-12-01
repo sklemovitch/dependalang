@@ -1,0 +1,8 @@
+(assume Nat Type)
+(assume zero Nat)
+(assume succ [forall _ Nat Nat])
+(assume natInduct 
+  (forall P (forall _ Nat Type) 
+  (forall _ (P zero) 
+  (forall num (forall _ (P num) (P (succ num)))
+  (forall anyNum Nat (P anyNum))))))
