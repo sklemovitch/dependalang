@@ -36,10 +36,10 @@ An expression *x* is said to **occur** in a list *xs* if either xs was construct
 
 
 A **symbol** must be a string of characters satisfying one of two conditions:
-1. The characters are apart of the regex character set *[a-zA-Z-]*.
+1. The characters are apart of the regex character set *[a-zA-Z]*.
 2. It's a **keyword**.
 A string is a keyword if it is listed here:
-"Type", "Kind", "define", "assume", "forall", "lambda", "_"
+"Type", "Kind", "define", "assume", "forall", "lambda", "\_"
 
 ## Expressions
 An expression is a **directive** if it's a list that begins with a **syntax feature**.

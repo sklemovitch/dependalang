@@ -1,17 +1,19 @@
 {-# LANGUAGE LambdaCase #-}
+
 module Semantics where
 import Data.Bifunctor (bimap)
+import Data.Text (Text)
 
-data Sort = Star | Square deriving (Eq)
-type Variable = String
+data Sort = Star | Square deriving (Eq, Show)
+type Variable = Text
 -- TODO: Add expression Eq instance where expressions are equivalent up to beta equivalence
 -- and replace the "deriving (Eq)"
 data Expression = Var Variable
   | Abst Variable Expression Expression
   | Appl Expression Expression
-  | Pi Variable Expression Expression
+  | Forall Variable Expression Expression
   | Srt Sort
-  | Primitive deriving (Eq)
+  | Primitive deriving (Eq, Show)
 data Statement = HasType Expression Expression deriving (Eq)
 type Context = [Statement]
 newtype StatementTree = StmtTree (Context, Environment, [Either StatementTree Statement])
@@ -58,7 +60,7 @@ formRule
   (tele, a1 `HasType` Srt _)
   ((Var x `HasType` a2 : ctxt2, env2), b `HasType` s@(Srt _))
   | a1 == a2 &&
-    tele == (ctxt2, env2) = Just (tele, Pi x a1 b `HasType` s)
+    tele == (ctxt2, env2) = Just (tele, Forall x a1 b `HasType` s)
   | otherwise = Nothing
 formRule _ _ = Nothing
 
@@ -75,14 +77,14 @@ substExpression orig sub expr =
       | binding == orig -> expr
       | otherwise       -> Abst binding (subby a) (subby b)
     Appl a b -> Appl (subby a) (subby b)
-    Pi binding a b
+    Forall binding a b
       | binding == orig -> expr
-      | otherwise       -> Pi binding (subby a) (subby b)
+      | otherwise       -> Forall binding (subby a) (subby b)
     Srt _ -> expr
     Primitive -> expr
 
 applRule :: Judgement -> Judgement -> Maybe Judgement
-applRule (tele1, m `HasType` Pi x a1 b)
+applRule (tele1, m `HasType` Forall x a1 b)
   (tele2, n `HasType` a2)
   | a1 == a2 &&
     tele1 == tele2 = Just (tele1, Appl m n `HasType` substExpression x n b)
@@ -90,11 +92,11 @@ applRule (tele1, m `HasType` Pi x a1 b)
 applRule _ _ = Nothing
 
 abstRule :: Judgement -> Judgement -> Maybe Judgement
-abstRule ((Var var1 `HasType` a1 : ctxt1, env1), expr `HasType` b1) (tele, Pi var2 a2 b2 `HasType` Srt _)
+abstRule ((Var var1 `HasType` a1 : ctxt1, env1), expr `HasType` b1) (tele, Forall var2 a2 b2 `HasType` Srt _)
   | var1 == var2 &&
     a1 == a2 &&
     b1 == b2 &&
-    tele == (ctxt1, env1) = Just (tele, Abst var1 a1 expr `HasType` Pi var1 a1 b1)
+    tele == (ctxt1, env1) = Just (tele, Abst var1 a1 expr `HasType` Forall var1 a1 b1)
   | otherwise = Nothing
 abstRule _ _ = Nothing
 
