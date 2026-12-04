@@ -1,8 +1,14 @@
+(define eq 
+  (forall A Type
+  (forall aL A
+  (forall aR A
+    Type)))
+  (lambda A Type 
+  (lambda aL A 
+  (lambda aR A 
+  [forall P (forall _ A Type)
+    (forall _ (P aL) (P aR))]))))
+
 (assume Nat Type)
 (assume zero Nat)
 (assume succ [forall _ Nat Nat])
-(assume natInduct 
-  (forall P (forall _ Nat Type) 
-  (forall _ (P zero) 
-  (forall num (forall _ (P num) (P (succ num)))
-  (forall anyNum Nat (P anyNum))))))

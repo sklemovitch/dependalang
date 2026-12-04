@@ -8,7 +8,6 @@ import Text.Megaparsec.Char
 import Data.Text (Text, singleton)
 import Data.Void
 import Data.Maybe
-import Data.List (foldl')
 import Control.Monad
 import Semantics
 import Data.Char (isAlpha, isAscii)
@@ -24,6 +23,7 @@ newtype LangList = LangList [Either Symbol LangList] deriving (Show)
 
 -- TODO: Make code more maintainable by congregating areas where stuff needs to be changed at once
 -- So gather up all the SyntaxFeature, Binders, Directives etc.
+-- TODO: Cleanup unused code
 
 pOpenBracket :: Parser Char
 pOpenBracket = try (choice . Prelude.map single $ ['(', '{', '[']) <* space
@@ -41,13 +41,14 @@ isKeyword = flip elem ["define", "assume", "lambda", "forall", "Type", "Kind", "
 isTypeConstructor :: Text -> Bool
 isTypeConstructor = flip elem ["lambda", "forall"]
 
-isSort :: Text -> Bool
-isSort = flip elem ["Type", "Kind"]
+isSortP :: Text -> Bool
+isSortP = flip elem ["Type", "Kind"]
 
+-- TODO: Allow a-z, A-Z, '-' and 0-9 in the syntax
 pSymbol :: Parser Text
 pSymbol = try (chunk "_" <|> 
-  (takeWhile1P Nothing 
-    (\x -> all ($ x) [isAlpha, isAscii])))
+  takeWhile1P Nothing 
+    (\x -> all ($ x) [isAlpha, isAscii]))
   <* space <?> "symbol"
 
 satisfyWith :: String -> (a -> Bool) -> Parser a -> Parser a
@@ -64,7 +65,7 @@ pKeyword = satisfyWith "keyword" isKeyword pSymbol
 
 pIdentifier :: Parser Text
 pIdentifier = satisfyWith "identifier" 
-  (liftA2 (||) (not . isKeyword) ((==) "_")) pSymbol
+  (liftA2 (||) (not . isKeyword) ("_" ==)) pSymbol
 
 pNonemptyIdentifier :: Parser Text
 pNonemptyIdentifier = satisfyWith "identifier" (not . isKeyword) pSymbol
@@ -119,7 +120,7 @@ pExpr = (Var <$> pNonemptyIdentifier) <|>
   sym <- pSymbol
   expr <- if  | sym == "lambda" -> pLambda
               | sym == "forall" -> pForall
-              | isSort sym      -> pure $ fromJust $ asSort sym
+              | isSortP sym      -> pure $ fromJust $ asSort sym
               | isKeyword sym   -> fail "unexpected keyword: expected lambda, forall or identifier"
               | otherwise       -> applExprs (Var sym) <$> pExprList
   _ <- pFromBracket bracket

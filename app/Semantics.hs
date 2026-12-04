@@ -2,28 +2,80 @@
 
 module Semantics where
 import Data.Bifunctor (bimap)
-import Data.Text (Text)
+import Data.Text (Text, pack, unpack)
+import Control.Applicative
+import Data.List hiding (singleton)
+import Data.Maybe
+import Data.Function
 
 data Sort = Star | Square deriving (Eq, Show)
 type Variable = Text
--- TODO: Add expression Eq instance where expressions are equivalent up to beta equivalence
--- and replace the "deriving (Eq)"
 data Expression = Var Variable
   | Abst Variable Expression Expression
   | Appl Expression Expression
   | Forall Variable Expression Expression
   | Srt Sort
-  | Primitive deriving (Eq, Show)
+  | Primitive deriving (Eq)
+data Binder = Binder Variable Expression Expression
 data Statement = HasType Expression Expression deriving (Eq)
 type Context = [Statement]
-newtype StatementTree = StmtTree (Context, Environment, [Either StatementTree Statement])
+-- The current assumption and a series of subtrees or derivations
+data StatementReason = ReasonVar | ReasonAppl | ReasonAbst | ReasonForall | ReasonSort deriving (Show)
+data AnnotatedStatement = AnntStmt Statement StatementReason
+type DerivationRecord = [Either StatementTree AnnotatedStatement]
+data StatementTree = StmtTree Statement DerivationRecord
 type Telescope = (Context, Environment)
 type Judgement = (Telescope, Statement)
-data Definition = Def Variable Statement deriving (Eq)
+data Definition = Def Variable Statement deriving (Eq, Show)
 type Environment = [Definition]
 
-sortRule :: Judgement
-sortRule = (mempty, Srt Star `HasType` Srt Square)
+instance Show Expression where
+  show x = case x of
+    Var v -> unpack v
+    Abst v t b -> "(\\" <> unpack v <> ":" <> show t <> "." <> show b <> ")"
+    Appl a b -> "(" <> show a <> " " <> show b <> ")"
+    Forall v t b -> "(∀" <> unpack v <> ": " <> show t <> "." <> show b <> ")"
+    Srt Star -> "Type"
+    Srt Square -> "Kind"
+    Primitive -> "Prim"
+
+instance Show Statement where
+  show (x `HasType` t) = show x ++ " :: " ++ show t
+
+instance Show AnnotatedStatement where
+  show (AnntStmt stmt reason) = show stmt ++ " (" ++ show reason ++ ")"
+
+extractStatementVar :: Statement -> Maybe Variable
+extractStatementVar (Var var `HasType` _) = Just var
+extractStatementVar _ = Nothing
+
+extractContextVar :: Statement -> Variable
+extractContextVar = fromJust . extractStatementVar
+
+extractDefVar :: Definition -> Variable
+extractDefVar (Def var _) = var
+
+searchContext :: Context -> Variable -> Maybe Statement
+searchContext ctxt var = find ((== var) . extractContextVar) ctxt
+
+defIsVar :: Variable -> Definition -> Bool
+defIsVar var1 (Def var2 _) = var1 == var2
+
+getDefStmt :: Definition -> Statement
+getDefStmt (Def _ stmt) = stmt
+
+abstBinder :: Binder -> Expression
+abstBinder (Binder binder ty body) = Abst binder ty body
+
+forallBinder :: Binder -> Expression
+forallBinder (Binder binder ty body) = Forall binder ty body
+
+searchEnvironment :: Environment -> Variable -> Maybe Statement
+searchEnvironment env var = getDefStmt <$> find (defIsVar var) env
+
+searchTelescope :: Telescope -> Variable -> Either TypeError Statement
+searchTelescope (ctxt, env) var = maybe (Left (UnboundVariable var)) Right 
+  (searchContext ctxt var <|> searchEnvironment env var)
 
 isVariableInContext :: Variable -> Context -> Bool
 isVariableInContext var = any (\case {
@@ -40,32 +92,9 @@ isVariableInTelescope :: Variable -> Telescope -> Bool
 isVariableInTelescope var = uncurry (||) .
   bimap (isVariableInContext var) (isVariableInEnvironment var)
 
-varRule :: Judgement -> Variable -> Maybe Judgement
-varRule (tele@(ctxt, env), a `HasType` Srt _) var
-  | not (isVariableInTelescope var tele) = Just ((stmt : ctxt, env), stmt)
-  | otherwise = Nothing
-  where stmt = Var var `HasType` a
-varRule _ _ = Nothing
-
-weakRule :: Judgement -> Judgement -> Variable -> Maybe Judgement
-weakRule (tele1@(ctxt, env), a `HasType` Srt _) (tele2, stmt) var
-  | tele1 == tele2 &&
-    not (isVariableInTelescope var tele1)
-    = Just ((Var var `HasType` a : ctxt, env), stmt)
-  | otherwise = Nothing
-weakRule _ _ _ = Nothing
-
-formRule :: Judgement -> Judgement -> Maybe Judgement
-formRule
-  (tele, a1 `HasType` Srt _)
-  ((Var x `HasType` a2 : ctxt2, env2), b `HasType` s@(Srt _))
-  | a1 == a2 &&
-    tele == (ctxt2, env2) = Just (tele, Forall x a1 b `HasType` s)
-  | otherwise = Nothing
-formRule _ _ = Nothing
-
 -- Note that, in lambda and pi abstractions,
 -- a binding can shadow our variable and so we don't always substitute
+-- New Function
 substExpression :: Variable -> Expression -> Expression -> Expression
 substExpression orig sub expr = 
   let subby = substExpression orig sub in
@@ -73,61 +102,176 @@ substExpression orig sub expr =
     Var var
       | orig == var -> sub
       | otherwise   -> expr
-    Abst binding a b
-      | binding == orig -> expr
-      | otherwise       -> Abst binding (subby a) (subby b)
+    Abst binding ty body
+      -- We want to alpha convert expr such that its binding
+      -- doesn't occur free in the sub
+      | orig == binding -> Abst binding (subby ty) body
+      | orig `isFreeIn` body && binding `isFreeIn` sub -> 
+          subby (abstBinder (alphaConvert (Binder binding ty body) sub))
+      | otherwise -> Abst binding (subby ty) (subby body)
     Appl a b -> Appl (subby a) (subby b)
-    Forall binding a b
-      | binding == orig -> expr
-      | otherwise       -> Forall binding (subby a) (subby b)
+    Forall binding ty body
+      | orig == binding -> Forall binding (subby ty) body
+      | orig `isFreeIn` body && binding `isFreeIn` sub -> 
+          subby (forallBinder (alphaConvert (Binder binding ty body) sub))
+      | otherwise -> Forall binding (subby ty) (subby body)
     Srt _ -> expr
     Primitive -> expr
 
-applRule :: Judgement -> Judgement -> Maybe Judgement
-applRule (tele1, m `HasType` Forall x a1 b)
-  (tele2, n `HasType` a2)
-  | a1 == a2 &&
-    tele1 == tele2 = Just (tele1, Appl m n `HasType` substExpression x n b)
-  | otherwise = Nothing
-applRule _ _ = Nothing
+findJust :: Foldable t => (a -> Bool) -> t a -> a
+findJust f xs = fromJust $ find f xs
+-- Takes a binder and a substituting expression
+-- and alpha converts the subexpressions such that the new binding
+-- doesn't occur in the substituting expression or current body
+alphaConvert :: Binder -> Expression -> Binder
+alphaConvert (Binder binding ty body) sub  =
+    let goodBinding = freshInAll mempty [sub, body] binding
+        newBody = substExpression binding (Var goodBinding) body
+    in Binder goodBinding ty newBody
 
-abstRule :: Judgement -> Judgement -> Maybe Judgement
-abstRule ((Var var1 `HasType` a1 : ctxt1, env1), expr `HasType` b1) (tele, Forall var2 a2 b2 `HasType` Srt _)
-  | var1 == var2 &&
-    a1 == a2 &&
-    b1 == b2 &&
-    tele == (ctxt1, env1) = Just (tele, Abst var1 a1 expr `HasType` Forall var1 a1 b1)
-  | otherwise = Nothing
-abstRule _ _ = Nothing
+freshInAll :: Telescope -> [Expression] -> Variable -> Variable
+freshInAll tele exprs var =
+  let isFresh v = not $ freeInAll tele exprs v
+      intText = map ((var <>) . pack . show ) ([1..] :: [Integer])
+  in findJust isFresh intText
 
-convRule :: Judgement -> Judgement -> Maybe Judgement
-convRule (tele1, a `HasType` b1) (tele2, b2 `HasType` Srt _)
-  | b1 == b2 &&
-    tele1 == tele2 = Just (tele1, a `HasType` b2)
-  | otherwise = Nothing
-convRule _ _ = Nothing
+freeInAllExprs :: [Expression] -> Variable -> Bool
+freeInAllExprs expr var = all (var `isFreeIn`) expr
 
-defRule :: Judgement -> Judgement -> Variable -> Maybe Judgement
-defRule ((emptyCtxt, env1), decl) (tele@(ctxt, env2), stmt) var
-  | env1 == env2 &&
-    emptyCtxt == mempty &&
-    not (isVariableInTelescope var tele) = Just ((ctxt, Def var decl : env1), stmt)
-  | otherwise = Nothing
+freeInContext :: Context -> Variable -> Bool
+freeInContext ctxt = freeInAllExprs $ map (Var . extractContextVar) ctxt
 
-primRule :: Judgement -> Judgement -> Variable -> Maybe Judgement
-primRule ((emptyCtxt, env1), a `HasType` Srt _) (tele@(ctxt, env2), stmt) var
-  | env1 == env2 &&
-    emptyCtxt == mempty &&
-    not (isVariableInTelescope var tele) = Just ((ctxt, Def var (Primitive `HasType` a) : env1), stmt)
-  | otherwise = Nothing
-primRule _ _ _ = Nothing
+freeInEnvironment :: Environment -> Variable -> Bool
+freeInEnvironment env = freeInAllExprs $ map (Var . extractDefVar) env
 
-isDefInEnvironment :: Definition -> Environment -> Bool
-isDefInEnvironment = elem
+freeInTelescope :: Telescope -> Variable -> Bool
+freeInTelescope (ctxt, env) = liftA2 (&&) (freeInContext ctxt) (freeInEnvironment env)
 
-instRule :: Judgement -> Definition -> Maybe Judgement
-instRule (tele@(_, env), Srt Star `HasType` Srt Square) def@(Def decl (_ `HasType` a))
-  | isDefInEnvironment def env = Just (tele, Var decl `HasType` a)
-  | otherwise = Nothing
-instRule _ _ = Nothing
+freeInAll :: Telescope -> [Expression] -> Variable -> Bool
+freeInAll tele exprs = liftA2 (&&) (freeInAllExprs exprs) (freeInTelescope tele)
+
+isFreeIn :: Variable -> Expression -> Bool
+isFreeIn var expr =
+  let findy = isFreeIn var
+      freeInOne = on (||) findy in
+  case expr of
+    Var cand -> cand == var
+    Abst binding a b
+      | binding == var -> findy a
+      | otherwise -> freeInOne a b
+    Appl a b -> freeInOne a b
+    Forall binding a b
+      | binding == var -> findy a
+      | otherwise -> freeInOne a b
+    Srt _ -> False
+    Primitive -> False
+
+whnf :: Telescope -> Expression -> Expression
+whnf tele (Appl f arg) = case whnf tele f of
+  Abst x _ body -> whnf tele $ substExpression x arg body
+  f'            -> Appl f' arg
+whnf tele@(ctxt, env) v@(Var var) = case searchContext ctxt var of
+  Just _ -> v
+  Nothing -> case searchEnvironment env var of
+    Just (Primitive `HasType` _) -> v
+    Just (x `HasType` _) -> whnf tele x
+    Nothing -> v
+whnf _ expr = expr
+
+whnfStmt :: Telescope -> Statement -> Statement
+whnfStmt tele (a `HasType` b) = whnf tele a `HasType` whnf tele b
+
+normalize :: Telescope -> Expression -> Expression
+normalize tele@(ctxt, env) expr = case whnf tele expr of
+  Var varName -> Var varName
+  Abst x ty body -> Abst x (normalize tele ty) (normalize (Var x `HasType` ty : ctxt, env) body)
+  Forall x ty body -> Forall x (normalize tele ty) (normalize (Var x `HasType` ty : ctxt, env) body)
+  Appl x y -> Appl (normalize tele x) (normalize tele y)
+  Srt s -> Srt s
+  Primitive -> Primitive
+
+isDefEq :: Telescope -> Expression -> Expression -> Bool
+isDefEq tele expr1 expr2 = case (whnf tele expr1, whnf tele expr2) of 
+  (Srt s1, Srt s2) -> s1 == s2
+  (Var v1, Var v2) -> v1 == v2
+  (Primitive, Primitive) -> True
+  (Appl f1 arg1, Appl f2 arg2) -> isDefEq tele f1 f2 && isDefEq tele arg1 arg2
+  (Abst x1 t1 b1, Abst x2 t2 b2) -> equalBinders tele (Binder x1 t1 b1) (Binder x2 t2 b2)
+  (Forall x1 t1 b1, Forall x2 t2 b2) -> equalBinders tele (Binder x1 t1 b1) (Binder x2 t2 b2)
+  _ -> False
+
+equalBinders :: Telescope -> Binder -> Binder -> Bool
+equalBinders tele@(ctxt, env) (Binder x1 t1 b1) (Binder x2 t2 b2) = isDefEq tele t1 t2 &&
+    let fresh = freshInAll tele [b1, b2] x1 -- Choose x1 binding as a base for alpha conversion
+        b1' = substExpression x1 (Var fresh) b1
+        b2' = substExpression x2 (Var fresh) b2
+    in isDefEq (Var fresh `HasType` t1 : ctxt, env) b1' b2'
+
+isSort :: Telescope -> Expression -> Bool
+isSort tele = liftA2 (||) (isDefEq tele (Srt Star)) (isDefEq tele (Srt Square))
+
+inhabitableCheck :: Telescope -> Expression -> Either TypeError DerivationRecord
+inhabitableCheck tele term = 
+  if isSort tele term then Right [] else
+    do
+      (record, t) <- typeInfer tele term
+      if isSort tele t then Right record else Left (NotOfSort t)
+
+data TypeError =
+  -- UnboundVariable var -> var is not bound in the telescope
+  UnboundVariable Variable |
+  -- UnexpectedType expr expectedType actualType ->
+  -- expr was supposed to have expectedType, but it was actualType
+  UnexpectedType Expression Expression Expression |
+  -- ExpectedForall expr -> expected expr to be in the
+  -- the form Forall _ _ _ but was expr instead
+  ExpectedForall Expression |
+  -- NotOfSort expr
+  -- expr was supposed to be a sort but it's not
+  NotOfSort Expression |
+  -- Tried to infer the type of Kind
+  KindError deriving (Show)
+
+
+type InferResult = Either TypeError (DerivationRecord, Expression)
+
+-- typeInfer should have the following properties:
+-- It always returns expressions in whnf
+-- It always returns expressions which are inhabitablesorts
+-- It assumes its telescope is well formed
+-- it always passes in a well formed telescope
+typeInfer :: Telescope -> Expression -> InferResult
+typeInfer tele@(ctxt, env) expr = case expr of
+  Var var -> do
+    stmt@(_ `HasType` t) <- whnfStmt tele <$> searchTelescope tele var
+    return ([Right (AnntStmt stmt ReasonVar)], t)
+  Abst x t b -> do
+    let binderStatement = Var x `HasType` t
+    record1 <- inhabitableCheck tele t
+    (record2, bodyType) <- typeInfer (binderStatement : ctxt, env) b
+    let abstType = Forall x t bodyType
+    return (record1 <>
+           [Left (StmtTree binderStatement record2)] <> 
+           [Right (AnntStmt (expr `HasType` abstType) ReasonAbst)], abstType)
+  Forall x t b -> do
+    let binderStatement = Var x `HasType` t
+    record1 <- inhabitableCheck tele t
+    (record2, bodyType) <- typeInfer (binderStatement : ctxt, env) b
+    return (record1 <>
+            [Left (StmtTree binderStatement record2)] <>
+            [Right (AnntStmt (expr `HasType` bodyType) ReasonForall)], bodyType)
+  Appl expr1 expr2 -> do
+    (record1, t1) <- typeInfer tele expr1
+    (record2, t2) <- typeInfer tele expr2
+    case t1 of
+      Forall _ t2' _ -> if isDefEq tele t2 t2'
+        then Right () else Left (UnexpectedType expr2 t2' t2)
+      _ -> Left (ExpectedForall t1)
+    case t1 of
+      Forall x _ t3 -> let endType = substExpression x expr2 t3 in Right (record1 <> record2 <>
+        [Right (AnntStmt (expr `HasType` whnf tele endType) ReasonAppl)], whnf tele endType)
+      _ -> undefined
+  Srt Star -> Right ([Right (AnntStmt (expr `HasType` Srt Square) ReasonSort)], Srt Square)
+  Srt Square -> Left KindError
+  Primitive -> undefined
 
