@@ -1,0 +1,44 @@
+(define Pair
+  (forall A Type
+  (forall B Type Type))
+  (lambda A Type
+  (lambda B Type
+    (forall R Type
+      (forall _ (forall _ A (forall _ B R)) R)))))
+(define pair
+  (forall A Type
+  (forall B Type
+  (forall a A
+  (forall b B
+    (Pair A B)))))
+  (lambda A Type
+  (lambda B Type
+  (lambda a A
+  (lambda b B
+  (lambda R Type
+  (lambda f (forall _ A (forall _ B R))
+    (f a b))))))))
+(define fst
+  (forall A Type
+  (forall B Type
+  (forall p (Pair A B)
+    A)))
+  (lambda A Type
+  (lambda B Type
+  (lambda p (Pair A B)
+    (p A
+      (lambda a A
+      (lambda b B
+        a)))))))
+(define snd
+  (forall A Type
+  (forall B Type
+  (forall p (Pair A B)
+    B)))
+  (lambda A Type
+  (lambda B Type
+  (lambda p (Pair A B)
+    (p B
+      (lambda a A
+      (lambda b B
+        b)))))))

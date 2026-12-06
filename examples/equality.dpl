@@ -1,0 +1,52 @@
+(define eq
+  (forall A Type
+  (forall aL A
+  (forall aR A
+    Type)))
+  (lambda A Type 
+  (lambda aL A 
+  (lambda aR A 
+  [forall P (forall _ A Type)
+    (forall _ (P aL) (P aR))]))))
+
+(define eq-refl
+  (forall A Type
+  (forall a A
+    (eq A a a)))
+  (lambda A Type
+  (lambda a A
+  (lambda P (forall _ A Type)
+  (lambda p (P a)
+    p)))))
+
+(define eq-sym
+  (forall A Type
+  (forall a A
+  (forall b A
+    (forall _ (eq A a b)
+      (eq A b a)))))
+  (lambda A Type
+  (lambda a A
+  (lambda b A
+  (lambda p (eq A a b)
+    (p
+      (lambda x A (eq A x a))
+      (eq-refl A a)))))))
+
+(define eq-trans
+  (forall A Type
+  (forall a A
+  (forall b A
+  (forall c A
+  (forall _ (eq A a b)
+  (forall _ (eq A b c)
+    (eq A a c)))))))
+  (lambda A Type
+  (lambda a A
+  (lambda b A
+  (lambda c A
+  (lambda p (eq A a b)
+  (lambda q (eq A b c)
+    (q
+      (lambda x A (eq A a x))
+      p))))))))

@@ -1,12 +1,13 @@
 {-# LANGUAGE LambdaCase #-}
 
 module Semantics where
-import Data.Bifunctor (bimap)
+import Data.Bifunctor (bimap, first)
 import Data.Text (Text, pack, unpack)
 import Control.Applicative
 import Data.List hiding (singleton)
 import Data.Maybe
 import Data.Function
+import Data.Tree
 
 data Sort = Star | Square deriving (Eq, Show)
 type Variable = Text
@@ -29,6 +30,8 @@ type Judgement = (Telescope, Statement)
 data Definition = Def Variable Statement deriving (Eq, Show)
 type Environment = [Definition]
 
+-- TODO: Format as implication when a pi binder isn't used within its scope
+-- TODO: Add smarter Appl printing when multiple terms are applied in a chain 
 instance Show Expression where
   show x = case x of
     Var v -> unpack v
@@ -44,6 +47,38 @@ instance Show Statement where
 
 instance Show AnnotatedStatement where
   show (AnntStmt stmt reason) = show stmt ++ " (" ++ show reason ++ ")"
+
+isFilterableReason :: StatementReason -> Bool
+isFilterableReason ReasonVar = True
+isFilterableReason ReasonSort = True
+isFilterableReason _ = False
+
+isFilterableStmt :: AnnotatedStatement -> Bool
+isFilterableStmt (AnntStmt _ reason) = isFilterableReason reason
+
+isEmptyStmtTree :: StatementTree -> Bool
+isEmptyStmtTree (StmtTree _ []) = True
+isEmptyStmtTree _ = False
+
+filterDerivationRecord :: DerivationRecord -> DerivationRecord
+filterDerivationRecord record = filter (either (not . isEmptyStmtTree) (not . isFilterableStmt)) $ map (first filterStmtTree) record
+  where filterStmtTree (StmtTree stmt innerRecord) = StmtTree stmt (filterDerivationRecord innerRecord)
+ 
+-- Bool is whether or not to filter ReasonVar and ReasonSort
+toDataTree :: StatementTree -> Tree String
+toDataTree (StmtTree stmt children) =
+  Node ("[" ++ show stmt ++ "]") (map asLeaves children)
+  where
+    asLeaves :: Either StatementTree AnnotatedStatement -> Tree String
+    asLeaves = either toDataTree formatStatement
+    formatStatement :: AnnotatedStatement -> Tree String
+    formatStatement anntStmt = Node (show anntStmt) []
+
+printStatementTree :: StatementTree -> String
+printStatementTree = drawTree . toDataTree 
+
+printDerivationRecord :: DerivationRecord -> String
+printDerivationRecord record = foldl (\str1 str2 -> str1 <> "\n" <> str2) "" $ map (either printStatementTree show) record
 
 extractStatementVar :: Statement -> Maybe Variable
 extractStatementVar (Var var `HasType` _) = Just var
@@ -73,7 +108,7 @@ forallBinder (Binder binder ty body) = Forall binder ty body
 searchEnvironment :: Environment -> Variable -> Maybe Statement
 searchEnvironment env var = getDefStmt <$> find (defIsVar var) env
 
-searchTelescope :: Telescope -> Variable -> Either TypeError Statement
+searchTelescope :: Telescope -> Variable -> Either TypingError Statement
 searchTelescope (ctxt, env) var = maybe (Left (UnboundVariable var)) Right 
   (searchContext ctxt var <|> searchEnvironment env var)
 
@@ -210,30 +245,42 @@ equalBinders tele@(ctxt, env) (Binder x1 t1 b1) (Binder x2 t2 b2) = isDefEq tele
 isSort :: Telescope -> Expression -> Bool
 isSort tele = liftA2 (||) (isDefEq tele (Srt Star)) (isDefEq tele (Srt Square))
 
-inhabitableCheck :: Telescope -> Expression -> Either TypeError DerivationRecord
+inhabitableCheck :: Telescope -> Expression -> Either TypingError DerivationRecord
 inhabitableCheck tele term = 
   if isSort tele term then Right [] else
     do
       (record, t) <- typeInfer tele term
       if isSort tele t then Right record else Left (NotOfSort t)
 
-data TypeError =
+data TypingError =
   -- UnboundVariable var -> var is not bound in the telescope
   UnboundVariable Variable |
   -- UnexpectedType expr expectedType actualType ->
   -- expr was supposed to have expectedType, but it was actualType
   UnexpectedType Expression Expression Expression |
-  -- ExpectedForall expr -> expected expr to be in the
+  -- ExpectedFunction expr -> expected expr to be in the
   -- the form Forall _ _ _ but was expr instead
-  ExpectedForall Expression |
+  ExpectedFunction Expression |
   -- NotOfSort expr
   -- expr was supposed to be a sort but it's not
   NotOfSort Expression |
   -- Tried to infer the type of Kind
-  KindError deriving (Show)
+  KindInferred |
+  -- RepeatDef var
+  -- Attempted to define var even though it was already defined
+  RepeatDef Variable
+  deriving (Show)
+
+prettyPrintTypingError :: TypingError -> String
+prettyPrintTypingError (UnboundVariable var) = show var ++ " is unbound"
+prettyPrintTypingError (UnexpectedType expr expec actual) = show expr ++ " is supposed to have type " ++ show expec ++ " but has type " ++ show actual
+prettyPrintTypingError (ExpectedFunction expr) = show expr ++ " is supposed to be in the form Forall _ _ _ but isn't"
+prettyPrintTypingError (NotOfSort expr) = show expr ++ " is supposed to be a sort"
+prettyPrintTypingError KindInferred = "Attempted to infer the type of kind"
+prettyPrintTypingError (RepeatDef var) = "Attempted to define " ++ show var ++ " more than once"
 
 
-type InferResult = Either TypeError (DerivationRecord, Expression)
+type InferResult = Either TypingError (DerivationRecord, Expression)
 
 -- typeInfer should have the following properties:
 -- It always returns expressions in whnf
@@ -266,12 +313,12 @@ typeInfer tele@(ctxt, env) expr = case expr of
     case t1 of
       Forall _ t2' _ -> if isDefEq tele t2 t2'
         then Right () else Left (UnexpectedType expr2 t2' t2)
-      _ -> Left (ExpectedForall t1)
+      _ -> Left (ExpectedFunction t1)
     case t1 of
       Forall x _ t3 -> let endType = substExpression x expr2 t3 in Right (record1 <> record2 <>
         [Right (AnntStmt (expr `HasType` whnf tele endType) ReasonAppl)], whnf tele endType)
       _ -> undefined
   Srt Star -> Right ([Right (AnntStmt (expr `HasType` Srt Square) ReasonSort)], Srt Square)
-  Srt Square -> Left KindError
+  Srt Square -> Left KindInferred
   Primitive -> undefined
 

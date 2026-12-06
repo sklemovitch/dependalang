@@ -10,20 +10,16 @@ import Data.Void
 import Data.Maybe
 import Control.Monad
 import Semantics
-import Data.Char (isAlpha, isAscii)
+import Data.Char (isAlphaNum, isAscii)
 
 type Parser = Parsec Void Text
 type LanguageTree = [Directive]
 data SyntaxFeature = SyntaxDefine | SyntaxAssume
-data Binder = BinderLambda | BinderForall
 data Directive = Define Text Expression Expression
   | Assume Text Expression deriving (Show)
 type Symbol = Text
-newtype LangList = LangList [Either Symbol LangList] deriving (Show)
 
--- TODO: Make code more maintainable by congregating areas where stuff needs to be changed at once
--- So gather up all the SyntaxFeature, Binders, Directives etc.
--- TODO: Cleanup unused code
+-- TODO: Add implication into the syntax (just forall with _ binding) for easier reading
 
 pOpenBracket :: Parser Char
 pOpenBracket = try (choice . Prelude.map single $ ['(', '{', '[']) <* space
@@ -36,7 +32,7 @@ openToClosedBracket = \case
   _ -> Nothing
 
 isKeyword :: Text -> Bool
-isKeyword = flip elem ["define", "assume", "lambda", "forall", "Type", "Kind", "_"]
+isKeyword = flip elem ["define", "assume", "lambda", "forall", "->", "Type", "Kind", "_"]
 
 isTypeConstructor :: Text -> Bool
 isTypeConstructor = flip elem ["lambda", "forall"]
@@ -44,24 +40,14 @@ isTypeConstructor = flip elem ["lambda", "forall"]
 isSortP :: Text -> Bool
 isSortP = flip elem ["Type", "Kind"]
 
--- TODO: Allow a-z, A-Z, '-' and 0-9 in the syntax
 pSymbol :: Parser Text
 pSymbol = try (chunk "_" <|> 
   takeWhile1P Nothing 
-    (\x -> all ($ x) [isAlpha, isAscii]))
+    (\x -> all ($ x) [liftA2 (||) isAlphaNum (== '-'), isAscii]))
   <* space <?> "symbol"
 
 satisfyWith :: String -> (a -> Bool) -> Parser a -> Parser a
 satisfyWith expected predicate p = try $ p >>= \x -> x <$ guard (predicate x) <?> expected
-
--- TODO: Currently with these satisfyWith parsers,
--- when trying to compose them with Alternative it has to reparse the symbol
--- when it doesn't match, causing the parser to do double work.
--- We still want to be able to have nicely composable errors while only parsing the symbol once.
--- Figure out a way to do this better.
-
-pKeyword :: Parser Text
-pKeyword = satisfyWith "keyword" isKeyword pSymbol
 
 pIdentifier :: Parser Text
 pIdentifier = satisfyWith "identifier" 
@@ -69,9 +55,6 @@ pIdentifier = satisfyWith "identifier"
 
 pNonemptyIdentifier :: Parser Text
 pNonemptyIdentifier = satisfyWith "identifier" (not . isKeyword) pSymbol
-
-pTypeConstructor :: Parser Text
-pTypeConstructor = satisfyWith "type constructor" isTypeConstructor pSymbol
 
 betweenSpace :: Parser a -> Parser a
 betweenSpace = between space space
@@ -96,11 +79,8 @@ pLambda = uncurry3 Abst <$> pBinder
 pForall :: Parser Expression
 pForall = uncurry3 Forall <$> pBinder
 
-pExprList :: Parser [Expression]
-pExprList = many pExpr
-
-applExprs :: Expression -> [Expression] -> Expression
-applExprs = foldl Appl
+applExprs :: [Expression] -> Expression
+applExprs = foldl1 Appl
 
 asSort :: Text -> Maybe Expression
 asSort "Type" = Just $ Srt Star
@@ -115,16 +95,18 @@ pSort = choice [
 
 pExpr :: Parser Expression
 pExpr = (Var <$> pNonemptyIdentifier) <|>
-        pSort <|> do
+        pSort <|> try (do
   bracket <- pOpenBracket
-  sym <- pSymbol
+  sym <- chunk "lambda" <* space <|> chunk "forall" <* space
   expr <- if  | sym == "lambda" -> pLambda
               | sym == "forall" -> pForall
-              | isSortP sym      -> pure $ fromJust $ asSort sym
-              | isKeyword sym   -> fail "unexpected keyword: expected lambda, forall or identifier"
-              | otherwise       -> applExprs (Var sym) <$> pExprList
+              | otherwise -> undefined
   _ <- pFromBracket bracket
-  return expr
+  return expr) <|> do
+    bracket <- pOpenBracket
+    exprs <- some pExpr
+    _ <- pFromBracket bracket
+    return (applExprs exprs)
 
 pDefine :: Parser Directive
 pDefine = Define <$> pIdentifier <*> pExpr <*> pExpr
@@ -144,7 +126,3 @@ pDirective = do
 
 pProgram :: Parser [Directive]
 pProgram = many (betweenSpace pDirective)
-
-asExpr :: LangList -> Expression
-asExpr _ = Srt Star
-

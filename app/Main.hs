@@ -3,35 +3,15 @@ module Main where
 import Parser
 import Semantics
 import Text.Megaparsec
-import Data.Text (pack)
+import Data.Text (pack, Text)
+import Data.List
 import Control.Monad
 import Data.Bifunctor
-import Data.Tree
---TODO: Add a cli interface to select files to parse and how to format the end result
---TODO: Add implication into the syntax (just forall with _ binding) for easier reading
+import System.Environment (getArgs)
+import System.Exit (exitFailure)
 
-toDataTree :: StatementTree -> Tree String
-toDataTree (StmtTree stmt children) =
-  Node ("[" ++ show stmt ++ "]") (map asLeaves children)
-  where
-    asLeaves :: Either StatementTree AnnotatedStatement -> Tree String
-    asLeaves = either toDataTree formatStatement
-    formatStatement :: AnnotatedStatement -> Tree String
-    formatStatement anntStmt = Node (show anntStmt) []
-
--- Pretty-print to stdout
--- TODO: Add a filter to remove (ReasonVar) and (ReasonSort elements
-prettyPrintStmtTree :: StatementTree -> String
-prettyPrintStmtTree = drawTree . toDataTree
-
-prettyPrintDerivationRecord :: DerivationRecord -> String
-prettyPrintDerivationRecord record = foldl (\str1 str2 -> str1 <> "\n" <> str2) "" $ map (either prettyPrintStmtTree show) record
-
--- TODO: Add errors for duplicate definition names
--- TODO: Add alternative to derivation records for primitive definitions
--- TODO: Add proper formatting for printing binding something to a name
--- TODO: Format as implication when a pi binder isn't used within its scope
-dirInterpret :: Telescope -> Directive -> Either TypeError (Telescope, DerivationRecord)
+data DirectiveDerivation = DirDeriv Directive DerivationRecord
+dirInterpret :: Telescope -> Directive -> Either TypingError (Telescope, DerivationRecord)
 dirInterpret tele@(ctxt,env) (Assume def t) =
   let inferResult = typeInfer tele t in
     case inferResult of
@@ -44,19 +24,77 @@ dirInterpret tele@(ctxt,env) (Define def t b) =
         then Right ((ctxt, Def def (b `HasType` t) : env), record)
         else Left (UnexpectedType b t bType)
       Left err -> Left err
-      
-inferFold :: [Directive] -> Either TypeError DerivationRecord
-inferFold dirs = snd <$> foldM
-  (\(tele, record) dir -> second (record <>) <$> dirInterpret tele dir) 
+
+findDuplicate :: Eq a => [a] -> Maybe a
+findDuplicate xs = fmap fst $ find snd $ zip xs (zipWith elem xs (drop 1 $ tails xs))
+
+binderDir :: Directive -> Variable
+binderDir (Define var _ _) = var
+binderDir (Assume var _) = var
+
+inferFold :: [Directive] -> Either TypingError [DirectiveDerivation]
+inferFold dirs = maybe (Right []) (Left . RepeatDef)
+  (findDuplicate (map binderDir dirs)) >> reverse . snd <$> foldM
+  (\(tele, dirDerivs) dir -> second (\x -> DirDeriv dir x : dirDerivs) <$> dirInterpret tele dir)
   (mempty, mempty) dirs
+
+printDirDeriv :: DirectiveDerivation -> String
+printDirDeriv (DirDeriv (Define def t b) record) = printDerivationRecord record <>
+  "\n" <> show def <> " := " <> show (b `HasType` t)
+printDirDeriv (DirDeriv (Assume def t) record) = printDerivationRecord record <>
+  "\n" <> show def <> " :: " <> show t
+
+printDirDerivTerm :: DirectiveDerivation -> String
+printDirDerivTerm (DirDeriv (Define def t b) _) = "\n" <> show def <> " := " <> show (b `HasType` t)
+printDirDerivTerm (DirDeriv (Assume def t) _) = "\n" <> show def <> " :: " <> show t
+
+printDirDerivs :: [DirectiveDerivation] -> String
+printDirDerivs dirDerivs = mconcat $ map printDirDeriv dirDerivs
+
+filterDirDeriv :: DirectiveDerivation -> DirectiveDerivation
+filterDirDeriv (DirDeriv dir record) = DirDeriv dir (filterDerivationRecord record)
+
+data Mode = ModeFull | ModeFiltered | ModeDefinitions
+data ArgResult = ArgResult FilePath Mode [Variable]
+
+parseMode :: String -> Maybe Mode
+parseMode "default" = Just ModeFiltered
+parseMode "filtered" = Just ModeFiltered
+parseMode "full" = Just ModeFull
+parseMode "definitions" = Just ModeDefinitions
+parseMode _ = Nothing
+
+parseArgs :: [String] -> Maybe ArgResult
+parseArgs (file : mode : terms) = do
+  parsedMode <- parseMode mode
+  return $ ArgResult file parsedMode (map pack terms)
+parseArgs _ = Nothing
+
+binderNameDirDeriv :: DirectiveDerivation -> Text
+binderNameDirDeriv (DirDeriv (Define name _ _) _) = name
+binderNameDirDeriv (DirDeriv (Assume name  _) _) = name
+
+printDirDerivsOnMode :: Mode -> [DirectiveDerivation] -> String
+printDirDerivsOnMode ModeFull = printDirDerivs
+printDirDerivsOnMode ModeFiltered = printDirDerivs . map filterDirDeriv
+printDirDerivsOnMode ModeDefinitions = mconcat . map printDirDerivTerm
+
+printDerivationResults :: Mode -> [Variable] -> [DirectiveDerivation] -> String
+printDerivationResults mode [] dirDerivs = printDirDerivsOnMode mode dirDerivs
+printDerivationResults mode terms dirDerivs = printDirDerivsOnMode mode $ filter (\x -> binderNameDirDeriv x `elem` terms) dirDerivs
+
+putDerivationResults :: Mode -> [Variable] -> [DirectiveDerivation] -> IO ()
+putDerivationResults mode terms dirDerivs = putStrLn $ printDerivationResults mode terms dirDerivs
 
 main :: IO ()
 main = do
-  file <- readFile "docs/addition-commut.dpl"  
+  args <- getArgs
+  (ArgResult path mode terms) <-  maybe exitFailure return (parseArgs args)
+  file <- readFile path
   let expr = parse pProgram "Expression" (pack file)
   case expr of
     Left err -> putStrLn $ errorBundlePretty err
     Right result -> let statements = inferFold result in
       case statements of
-        Left err -> print err
-        Right derivation -> putStrLn $ prettyPrintDerivationRecord derivation
+        Left err -> putStrLn $ prettyPrintTypingError err
+        Right dirDerivs -> putDerivationResults mode terms dirDerivs
