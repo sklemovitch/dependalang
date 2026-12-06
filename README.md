@@ -1,5 +1,7 @@
 # Dependalang
-A dependently typed proof assistant and LISP based on the calculus of constructions (CoC), with the ability to print derivations. **Example at the bottom**.
+A dependently typed proof assistant and LISP based on the calculus of constructions (CoC).
+Built for verifying formal mathematical proofs and has the ability to print logical derivations.
+**Example derivation at the bottom**, examples of proofs/programs in `examples/` folder.
 
 ## Overview
 The program is run by `./dependalang <file> <mode> [terms]`, which attempts to parse the file and type check the syntax according to the language.

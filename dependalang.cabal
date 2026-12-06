@@ -1,7 +1,7 @@
 cabal-version:      3.0
 name:               dependalang
 version:            0.1.0.0
-synopsis:           A simple dependently typed programming language
+synopsis:           A dependently typed proof assistant and LISP based on the calculus of constructions (CoC).
 license:            GPL-3.0-or-later
 license-file:       LICENSE
 author:             Shane Klemovitch
@@ -22,7 +22,7 @@ executable dependalang
                       Semantics
     -- other-extensions:
     build-depends:    base ==4.19.2.0,
-                      ghc ==9.14.2,
+                      ghc ==9.8.4,
                       megaparsec ==9.8.3,
                       text ==2.1.1,
                       containers ==0.6.8
