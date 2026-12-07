@@ -43,61 +43,61 @@ If the program isn't valid, either due to bad syntax or an expression not being 
 Running the program in the repository with the command `./dependalang examples/add-commut.dpl default add-comm` prints the following
 derivation of the commutative property of addition.
 ```
+
 [x :: Nat]
 |
 +- [y :: Nat]
 |  |
-|  +- (eq-sym Nat) :: (∀a: Nat.(∀b: Nat.(∀e: (((eq Nat) a) b).(((eq Nat) b) a)))) (ReasonAppl)
+|  +- eq-sym Nat :: ∀a: Nat.∀b: Nat.∀e: eq Nat a b.eq Nat b a (ReasonAppl)
 |  |
-|  +- (add y) :: (∀_: Nat.Nat) (ReasonAppl)
+|  +- add y :: ∀_: Nat.Nat (ReasonAppl)
 |  |
-|  +- ((add y) x) :: Nat (ReasonAppl)
+|  +- add y x :: Nat (ReasonAppl)
 |  |
-|  +- ((eq-sym Nat) ((add y) x)) :: (∀b: Nat.(∀e: (((eq Nat) ((add y) x)) b).(((eq Nat) b) ((add y) x)))) (ReasonAppl)
+|  +- eq-sym Nat (add y x) :: ∀b: Nat.∀e: eq Nat (add y x) b.eq Nat b (add y x) (ReasonAppl)
 |  |
-|  +- (add x) :: (∀_: Nat.Nat) (ReasonAppl)
+|  +- add x :: ∀_: Nat.Nat (ReasonAppl)
 |  |
-|  +- ((add x) y) :: Nat (ReasonAppl)
+|  +- add x y :: Nat (ReasonAppl)
 |  |
-|  +- (((eq-sym Nat) ((add y) x)) ((add x) y)) :: (∀e: (((eq Nat) ((add y) x)) ((add x) y)).(((eq Nat) ((add x) y)) ((add y) x))) (ReasonAppl)
+|  +- eq-sym Nat (add y x) (add x y) :: ∀e: eq Nat (add y x) (add x y).eq Nat (add x y) (add y x) (ReasonAppl)
 |  |
-|  +- (nat-rec-unique Nat) :: (∀z: Nat.(∀s: (∀_: Nat.Nat).(∀g: (∀_: Nat.Nat).(∀_: (((eq Nat) (g zero)) z).(∀step: (∀n: Nat.(((eq Nat) (g (succ n))) (s (g n)))).(∀n: Nat.(((eq Nat) (g n)) ((((nat-rec Nat) z) s) n)))))))) (ReasonAppl)
+|  +- nat-rec-unique Nat :: ∀z: Nat.∀s: ∀_: Nat.Nat.∀g: ∀_: Nat.Nat.∀_: eq Nat (g zero) z.∀step: ∀n: Nat.eq Nat (g (succ n)) (s (g n)).∀n: Nat.eq Nat (g n) (nat-rec Nat z s n) (ReasonAppl)
 |  |
-|  +- ((nat-rec-unique Nat) x) :: (∀s: (∀_: Nat.Nat).(∀g: (∀_: Nat.Nat).(∀_: (((eq Nat) (g zero)) x).(∀step: (∀n: Nat.(((eq Nat) (g (succ n))) (s (g n)))).(∀n: Nat.(((eq Nat) (g n)) ((((nat-rec Nat) x) s) n))))))) (ReasonAppl)
+|  +- nat-rec-unique Nat x :: ∀s: ∀_: Nat.Nat.∀g: ∀_: Nat.Nat.∀_: eq Nat (g zero) x.∀step: ∀n: Nat.eq Nat (g (succ n)) (s (g n)).∀n: Nat.eq Nat (g n) (nat-rec Nat x s n) (ReasonAppl)
 |  |
-|  +- (((nat-rec-unique Nat) x) succ) :: (∀g: (∀_: Nat.Nat).(∀_: (((eq Nat) (g zero)) x).(∀step: (∀n: Nat.(((eq Nat) (g (succ n))) (succ (g n)))).(∀n: Nat.(((eq Nat) (g n)) ((((nat-rec Nat) x) succ) n)))))) (ReasonAppl)
-|  |
-|  +- [n :: Nat]
-|  |  |
-|  |  +- (add n) :: (∀_: Nat.Nat) (ReasonAppl)
-|  |  |
-|  |  `- ((add n) x) :: Nat (ReasonAppl)
-|  |
-|  +- (\n:Nat.((add n) x)) :: (∀n: Nat.Nat) (ReasonAbst)
-|  |
-|  +- ((((nat-rec-unique Nat) x) succ) (\n:Nat.((add n) x))) :: (∀_: (((eq Nat) ((\n:Nat.((add n) x)) zero)) x).(∀step: (∀n: Nat.(((eq Nat) ((\n:Nat.((add n) x)) (succ n))) (succ ((\n:Nat.((add n) x)) n)))).(∀n: Nat.(((eq Nat) ((\n:Nat.((add n) x)) n)) ((((nat-rec Nat) x) succ) n))))) (ReasonAppl)
-|  |
-|  +- (add-zero-left x) :: (∀P: (∀_: Nat.Type).(∀_: (P ((add zero) x)).(P x))) (ReasonAppl)
-|  |
-|  +- (((((nat-rec-unique Nat) x) succ) (\n:Nat.((add n) x))) (add-zero-left x)) :: (∀step: (∀n: Nat.(((eq Nat) ((\n:Nat.((add n) x)) (succ n))) (succ ((\n:Nat.((add n) x)) n)))).(∀n: Nat.(((eq Nat) ((\n:Nat.((add n) x)) n)) ((((nat-rec Nat) x) succ) n)))) (ReasonAppl)
+|  +- nat-rec-unique Nat x succ :: ∀g: ∀_: Nat.Nat.∀_: eq Nat (g zero) x.∀step: ∀n: Nat.eq Nat (g (succ n)) (succ (g n)).∀n: Nat.eq Nat (g n) (nat-rec Nat x succ n) (ReasonAppl)
 |  |
 |  +- [n :: Nat]
 |  |  |
-|  |  +- (add-succ-left n) :: (∀n1: Nat.(((eq Nat) ((add (succ n)) n1)) (succ ((add n) n1)))) (ReasonAppl)
+|  |  +- add n :: ∀_: Nat.Nat (ReasonAppl)
 |  |  |
-|  |  `- ((add-succ-left n) x) :: (∀P: (∀_: Nat.Type).(∀_: (P ((add (succ n)) x)).(P (succ ((add n) x))))) (ReasonAppl)
+|  |  `- add n x :: Nat (ReasonAppl)
 |  |
-|  +- (\n:Nat.((add-succ-left n) x)) :: (∀n: Nat.(∀P: (∀_: Nat.Type).(∀_: (P ((add (succ n)) x)).(P (succ ((add n) x)))))) (ReasonAbst)
+|  +- \n:Nat.add n x :: ∀n: Nat.Nat (ReasonAbst)
 |  |
-|  +- ((((((nat-rec-unique Nat) x) succ) (\n:Nat.((add n) x))) (add-zero-left x)) (\n:Nat.((add-succ-left n) x))) :: (∀n: Nat.(((eq Nat) ((\n:Nat.((add n) x)) n)) ((((nat-rec Nat) x) succ) n))) (ReasonAppl)
+|  +- nat-rec-unique Nat x succ (\n:Nat.add n x) :: ∀_: eq Nat ((\n:Nat.add n x) zero) x.∀step: ∀n: Nat.eq Nat ((\n:Nat.add n x) (succ n)) (succ ((\n:Nat.add n x) n)).∀n: Nat.eq Nat ((\n:Nat.add n x) n) (nat-rec Nat x succ n) (ReasonAppl)
 |  |
-|  +- (((((((nat-rec-unique Nat) x) succ) (\n:Nat.((add n) x))) (add-zero-left x)) (\n:Nat.((add-succ-left n) x))) y) :: (∀P: (∀_: Nat.Type).(∀_: (P ((\n:Nat.((add n) x)) y)).(P ((((nat-rec Nat) x) succ) y)))) (ReasonAppl)
+|  +- add-zero-left x :: ∀P: ∀_: Nat.Type.∀_: P (add zero x).P x (ReasonAppl)
 |  |
-|  `- ((((eq-sym Nat) ((add y) x)) ((add x) y)) (((((((nat-rec-unique Nat) x) succ) (\n:Nat.((add n) x))) (add-zero-left x)) (\n:Nat.((add-succ-left n) x))) y)) :: (∀P: (∀_: Nat.Type).(∀_: (P ((add x) y)).(P ((add y) x)))) (ReasonAppl)
+|  +- nat-rec-unique Nat x succ (\n:Nat.add n x) (add-zero-left x) :: ∀step: ∀n: Nat.eq Nat ((\n:Nat.add n x) (succ n)) (succ ((\n:Nat.add n x) n)).∀n: Nat.eq Nat ((\n:Nat.add n x) n) (nat-rec Nat x succ n) (ReasonAppl)
+|  |
+|  +- [n :: Nat]
+|  |  |
+|  |  +- add-succ-left n :: ∀n1: Nat.eq Nat (add (succ n) n1) (succ (add n n1)) (ReasonAppl)
+|  |  |
+|  |  `- add-succ-left n x :: ∀P: ∀_: Nat.Type.∀_: P (add (succ n) x).P (succ (add n x)) (ReasonAppl)
+|  |
+|  +- \n:Nat.add-succ-left n x :: ∀n: Nat.∀P: ∀_: Nat.Type.∀_: P (add (succ n) x).P (succ (add n x)) (ReasonAbst)
+|  |
+|  +- nat-rec-unique Nat x succ (\n:Nat.add n x) (add-zero-left x) (\n:Nat.add-succ-left n x) :: ∀n: Nat.eq Nat ((\n:Nat.add n x) n) (nat-rec Nat x succ n) (ReasonAppl)
+|  |
+|  +- nat-rec-unique Nat x succ (\n:Nat.add n x) (add-zero-left x) (\n:Nat.add-succ-left n x) y :: ∀P: ∀_: Nat.Type.∀_: P ((\n:Nat.add n x) y).P (nat-rec Nat x succ y) (ReasonAppl)
+|  |
+|  `- eq-sym Nat (add y x) (add x y) (nat-rec-unique Nat x succ (\n:Nat.add n x) (add-zero-left x) (\n:Nat.add-succ-left n x) y) :: ∀P: ∀_: Nat.Type.∀_: P (add x y).P (add y x) (ReasonAppl)
 |
-`- (\y:Nat.((((eq-sym Nat) ((add y) x)) ((add x) y)) (((((((nat-rec-unique Nat) x) succ) (\n:Nat.((add n) x))) (add-zero-left x)) (\n:Nat.((add-succ-left n) x))) y))) :: (∀y: Nat.(∀P: (∀_: Nat.Type).(∀_: (P ((add x) y)).(P ((add y) x))))) (ReasonAbst)
+`- \y:Nat.eq-sym Nat (add y x) (add x y) (nat-rec-unique Nat x succ (\n:Nat.add n x) (add-zero-left x) (\n:Nat.add-succ-left n x) y) :: ∀y: Nat.∀P: ∀_: Nat.Type.∀_: P (add x y).P (add y x) (ReasonAbst)
 
-(\x:Nat.(\y:Nat.((((eq-sym Nat) ((add y) x)) ((add x) y)) (((((((nat-rec-unique Nat) x) succ) (\n:Nat.((add n) x))) (add-zero-left x)) (\n:Nat.((add-succ-left n) x))) y)))) :: (∀x: Nat.(∀y: Nat.(∀P: (∀_: Nat.Type).(∀_: (P ((add x) y)).(P ((add y) x)))))) (ReasonAbst)
-"add-comm" := (\x:Nat.(\y:Nat.((((eq-sym Nat) ((add y) x)) ((add x) y)) (((((((nat-rec-unique Nat) x) succ) (\n:Nat.((add n) x))) (add-zero-left x)) (\n:Nat.((add-succ-left n) x))) y)))) :: (∀x: Nat.(∀y: Nat.(((eq Nat) ((add x) y)) ((add y) x))))
-```
+\x:Nat.\y:Nat.eq-sym Nat (add y x) (add x y) (nat-rec-unique Nat x succ (\n:Nat.add n x) (add-zero-left x) (\n:Nat.add-succ-left n x) y) :: ∀x: Nat.∀y: Nat.∀P: ∀_: Nat.Type.∀_: P (add x y).P (add y x) (ReasonAbst)
+"add-comm" := \x:Nat.\y:Nat.eq-sym Nat (add y x) (add x y) (nat-rec-unique Nat x succ (\n:Nat.add n x) (add-zero-left x) (\n:Nat.add-succ-left n x) y) :: ∀x: Nat.∀y: Nat.eq Nat (add x y) (add y x)```
 

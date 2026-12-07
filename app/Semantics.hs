@@ -33,14 +33,27 @@ type Environment = [Definition]
 -- TODO: Format as implication when a pi binder isn't used within its scope
 -- TODO: Add smarter Appl printing when multiple terms are applied in a chain 
 instance Show Expression where
-  show x = case x of
+  show x = let
+        shouldParen :: Expression -> Bool
+        shouldParen (Var _) = False
+        shouldParen (Srt _) = False
+        shouldParen _ = True in
+    case x of
     Var v -> unpack v
-    Abst v t b -> "(\\" <> unpack v <> ":" <> show t <> "." <> show b <> ")"
-    Appl a b -> "(" <> show a <> " " <> show b <> ")"
-    Forall v t b -> "(∀" <> unpack v <> ": " <> show t <> "." <> show b <> ")"
+    Abst v t b -> "\\" <> unpack v <> ":" <> show t <> "." <> show b
+    Appl a@(Appl _ _) b
+      | shouldParen b -> show a <> " (" <> show b <> ")"
+      | otherwise -> show a <> " " <> show b
+    Appl a b
+      | on (&&) shouldParen a b -> "(" <> show a <> ") (" <> show b <> ")"
+      | shouldParen a -> "(" <> show a <> ") " <> show b
+      | shouldParen b -> show a <> " (" <> show b <> ")"
+      | otherwise -> show a <> " " <> show b
+    Forall v t b -> "∀" <> unpack v <> ": " <> show t <> "." <> show b
     Srt Star -> "Type"
     Srt Square -> "Kind"
     Primitive -> "Prim"
+      where
 
 instance Show Statement where
   show (x `HasType` t) = show x ++ " :: " ++ show t
