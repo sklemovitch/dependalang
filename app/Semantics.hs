@@ -40,7 +40,9 @@ instance Show Expression where
         shouldParen _ = True in
     case x of
     Var v -> unpack v
-    Abst v t b -> "\\" <> unpack v <> ":" <> show t <> "." <> show b
+    Abst v t b
+      | shouldParen t -> "\\" <> unpack v <> ":(" <> show t <> ")." <> show b
+      | otherwise -> "\\" <> unpack v <> ":" <> show t <> "." <> show b
     Appl a@(Appl _ _) b
       | shouldParen b -> show a <> " (" <> show b <> ")"
       | otherwise -> show a <> " " <> show b
@@ -49,7 +51,9 @@ instance Show Expression where
       | shouldParen a -> "(" <> show a <> ") " <> show b
       | shouldParen b -> show a <> " (" <> show b <> ")"
       | otherwise -> show a <> " " <> show b
-    Forall v t b -> "∀" <> unpack v <> ": " <> show t <> "." <> show b
+    Forall v t b
+      | shouldParen t -> "∀" <> unpack v <> ":(" <> show t <> ")." <> show b
+      | otherwise -> "∀" <> unpack v <> ":" <> show t <> "." <> show b
     Srt Star -> "Type"
     Srt Square -> "Kind"
     Primitive -> "Prim"
