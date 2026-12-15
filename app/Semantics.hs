@@ -301,7 +301,7 @@ type InferResult = Either TypingError (DerivationRecord, Expression)
 
 -- typeInfer should have the following properties:
 -- It always returns expressions in whnf
--- It always returns expressions which are inhabitablesorts
+-- It always returns expressions which are inhabitable
 -- It assumes its telescope is well formed
 -- it always passes in a well formed telescope
 typeInfer :: Telescope -> Expression -> InferResult
