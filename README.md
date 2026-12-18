@@ -7,7 +7,7 @@ Built for verifying formal mathematical proofs and has the ability to print logi
 The program is run by `./dependalang <file> <mode> [terms]`, which attempts to parse the file and type check the syntax according to the language.
 The program prints out the result of the parsing.
 The mode determines what information is printed if the program is correct, and terms determines which terms are printed.
-The terms are searched through and only the terms binded and listed in terms will be printed.
+The terms are searched through and only the terms bound and listed in terms will be printed.
 If the terms are empty, then all terms will be printed.
 
 | Mode        | Description                                      |
@@ -40,7 +40,7 @@ Also the program has to be well typed, which isn't described here but should be 
 If the program isn't valid, either due to bad syntax or an expression not being well typed, the program will report an error.
 
 ## Example
-Running the program in the repository with the command `./dependalang examples/add-commut.dpl default add-comm` prints the following
+Running the program in the repository with the command `cabal run dependalang -- examples/add-commut.dpl default add-comm` prints the following
 derivation of the commutative property of addition.
 ```
 
