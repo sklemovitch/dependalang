@@ -1,4 +1,5 @@
 {-# LANGUAGE OverloadedStrings #-}
+{-# LANGUAGE TupleSections #-}
 module Main where
 import Parser
 import Semantics
@@ -32,10 +33,14 @@ binderDir :: Directive -> Variable
 binderDir (Define var _ _) = var
 binderDir (Assume var _) = var
 
-inferFold :: [Directive] -> Either TypingError [DirectiveDerivation]
-inferFold dirs = maybe (Right []) (Left . RepeatDef)
+fork :: (a -> b) -> (a -> c) -> a -> (b,c)
+fork f g a = (f a, g a)
+
+inferFold :: [Directive] -> Either (Variable, TypingError) [DirectiveDerivation]
+inferFold dirs = maybe (Right []) (Left <$> fork id RepeatDef)
   (findDuplicate (map binderDir dirs)) >> reverse . snd <$> foldM
-  (\(tele, dirDerivs) dir -> second (\x -> DirDeriv dir x : dirDerivs) <$> dirInterpret tele dir)
+  (\(tele, dirDerivs) dir -> (first (binderDir dir,))
+    $ second (\x -> DirDeriv dir x : dirDerivs) <$> dirInterpret tele dir)
   (mempty, mempty) dirs
 
 printDirDeriv :: DirectiveDerivation -> String
@@ -96,5 +101,5 @@ main = do
     Left err -> putStrLn $ errorBundlePretty err
     Right result -> let statements = inferFold result in
       case statements of
-        Left err -> putStrLn $ prettyPrintTypingError err
+        Left err -> putStrLn $ (uncurry prettyPrintTypingError) err
         Right dirDerivs -> putDerivationResults mode terms dirDerivs

@@ -288,14 +288,21 @@ data TypingError =
   RepeatDef Variable
   deriving (Show)
 
-prettyPrintTypingError :: TypingError -> String
-prettyPrintTypingError (UnboundVariable var) = show var ++ " is unbound"
-prettyPrintTypingError (UnexpectedType expr expec actual) = show expr ++ " is supposed to have type " ++ show expec ++ " but has type " ++ show actual
-prettyPrintTypingError (ExpectedFunction expr) = show expr ++ " is supposed to be in the form Forall _ _ _ but isn't"
-prettyPrintTypingError (NotOfSort expr) = show expr ++ " is supposed to be a sort"
-prettyPrintTypingError KindInferred = "Attempted to infer the type of kind"
-prettyPrintTypingError (RepeatDef var) = "Attempted to define " ++ show var ++ " more than once"
-
+prettyPrintTypingError :: Variable -> TypingError -> String
+prettyPrintTypingError bind (UnboundVariable var) = show var ++ " is unbound\n in definition of " ++ show bind
+prettyPrintTypingError bind (UnexpectedType expr expec actual) = show expr ++ 
+  "\n is supposed to have type\n"
+  ++ show expec ++
+  "\n but has type\n"
+  ++ show actual ++ "\n in definition of " ++ show bind
+prettyPrintTypingError bind (ExpectedFunction expr) =
+  show expr ++ "\n is supposed to be in the form Forall _ _ _ but isn't\n in definition of "
+  ++ show bind
+prettyPrintTypingError bind (NotOfSort expr) = show expr
+  ++ "\n is supposed to be a sort\n in definition of " ++ show bind
+prettyPrintTypingError bind KindInferred = 
+  "Attempted to infer the type of kind\n in definition of " ++ show bind
+prettyPrintTypingError _ (RepeatDef var) = "Attempted to define " ++ show var ++ " more than once"
 
 type InferResult = Either TypingError (DerivationRecord, Expression)
 

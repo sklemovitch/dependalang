@@ -97,16 +97,16 @@ pExpr :: Parser Expression
 pExpr = (Var <$> pNonemptyIdentifier) <|>
         pSort <|> try (do
   bracket <- pOpenBracket
-  sym <- chunk "lambda" <* space <|> chunk "forall" <* space
-  expr <- if  | sym == "lambda" -> pLambda
-              | sym == "forall" -> pForall
+  sym <- chunk "lambda " <* space <|> chunk "forall " <* space
+  expr <- if  | sym == "lambda " -> pLambda
+              | sym == "forall " -> pForall
               | otherwise -> undefined
   _ <- pFromBracket bracket
-  return expr) <|> do
+  return expr) <|> (do
     bracket <- pOpenBracket
     exprs <- some pExpr
     _ <- pFromBracket bracket
-    return (applExprs exprs)
+    return (applExprs exprs)) <?> "expression"
 
 pDefine :: Parser Directive
 pDefine = Define <$> pIdentifier <*> pExpr <*> pExpr

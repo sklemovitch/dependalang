@@ -3,9 +3,9 @@
   (forall aL A
   (forall aR A
     Type)))
-  (lambda A Type 
-  (lambda aL A 
-  (lambda aR A 
+  (lambda A Type
+  (lambda aL A
+  (lambda aR A
   [forall P (forall _ A Type)
     (forall _ (P aL) (P aR))]))))
 

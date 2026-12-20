@@ -40,7 +40,7 @@ Also the program has to be well typed, which isn't described here but should be 
 If the program isn't valid, either due to bad syntax or an expression not being well typed, the program will report an error.
 
 ## Example
-Running the program in the repository with the command `cabal run dependalang -- examples/add-commut.dpl default add-comm` prints the following
+Running the program in the repository with the command `cabal run dependalang -- examples/add-comm.dpl default add-comm` prints the following
 derivation of the commutative property of addition.
 ```
 
